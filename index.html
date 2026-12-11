@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Solar System - UMaT Project</title>
+<style>
+  body { margin: 0; overflow: hidden; background: black; font-family: Arial, sans-serif; }
+  #title {
+    position: absolute; top: 15%; left: 50%; transform: translateX(-50%);
+    color: white; font-size: 12px; letter-spacing: 2px; z-index: 10;
+  }
+  #info {
+    position: absolute; bottom: 15px; left: 15px; color: #aaa;
+    font-size: 12px; z-index: 10;
+  }
+</style>
+</head>
+<body>
+<div id="title">SOLAR SYSTEM</div>
+<div id="info">Drag to rotate • Scroll to zoom</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+<script>
+// 1. SCENE, CAMERA, RENDERER
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x000000);
+
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 3000);
+camera.position.set(0, 80, 180);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
+// 2. STARS - 2000 small white dots
+function createStars() {
+  const geometry = new THREE.BufferGeometry();
+  const positions = [];
+  for (let i = 0; i < 2000; i++) {
+    positions.push((Math.random() - 0.5) * 2000);
+    positions.push((Math.random() - 0.5) * 2000);
+    positions.push((Math.random() - 0.5) * 2000);
+  }
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  const material = new THREE.PointsMaterial({ color: 0xffffff, size: 1.2 });
+  scene.add(new THREE.Points(geometry, material));
+}
+createStars();
+
+// 3. TEXT LABEL FUNCTION
+function makeLabel(text) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.font = '28px Arial';
+  ctx.fillStyle = 'white';
+  ctx.textAlign = 'center';
+  ctx.fillText(text, 128, 40);
+  const texture = new THREE.CanvasTexture(canvas);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true }));
+  sprite.scale.set(20, 5, 1);
+  return sprite;
+}
+
+// 4. ORBIT LINE FUNCTION
+function createOrbit(radius) {
+  const points = [];
+  for (let i = 0; i <= 128; i++) {
+    const angle = (i / 128) * Math.PI * 2;
+    points.push(new THREE.Vector3(Math.cos(angle) * radius, 0, Math.sin(angle) * radius));
+  }
+  const geometry = new THREE.BufferGeometry().setFromPoints(points);
+  const line = new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: 0x888888, transparent: true, opacity: 0.6 }));
+  scene.add(line);
+}
+
+// 5. SUN - center, glowing orange
+const sun = new THREE.Mesh(
+  new THREE.SphereGeometry(12, 32, 32),
+  new THREE.MeshBasicMaterial({ color: 0xff6600 })
+);
+scene.add(sun);
+const sunLabel = makeLabel('SUN');
+sunLabel.position.y = 16;
+scene.add(sunLabel);
+
+// Sun light to light other planets
+const light = new THREE.PointLight(0xffffff, 2, 1000);
+scene.add(light);
+
+// 6. PLANETS DATA: name, size, distance, color, speed
+const planetsData = [
+  { name: 'MERCURY', size: 2.5, dist: 22, color: 0x8a8a8a, speed: 0.04 },
+  { name: 'VENUS',   size: 3.5, dist: 30, color: 0xe6a040, speed: 0.03 },
+  { name: 'EARTH',   size: 3.8, dist: 38, color: 0x2a7fff, speed: 0.025 },
+  { name: 'MARS',    size: 3.0, dist: 46, color: 0xd94d2b, speed: 0.02 },
+  { name: 'JUPITER', size: 9.0, dist: 62, color: 0xd8b58a, speed: 0.012 },
+  { name: 'SATURN',  size: 7.5, dist: 80, color: 0xe8d8b0, speed: 0.009, ring: true },
+  { name: 'URANUS',  size: 5.5, dist: 98, color: 0xbfdcdf, speed: 0.007 },
+  { name: 'NEPTUNE', size: 5.2, dist: 114, color: 0x3d8bff, speed: 0.005 },
+  { name: 'PLUTO',   size: 2.0, dist: 132, color: 0xcbb59a, speed: 0.004 },
+];
+
+const planets = [];
+
+planetsData.forEach(p => {
+  createOrbit(p.dist);
+
+  // Planet group - to rotate around sun
+  const orbitGroup = new THREE.Group();
+  scene.add(orbitGroup);
+
+  const planet = new THREE.Mesh(
+    new THREE.SphereGeometry(p.size, 32, 32),
+    new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.8 })
+  );
+  planet.position.x = p.dist;
+  orbitGroup.add(planet);
+
+  // Saturn ring
+  if (p.ring) {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(p.size + 1.5, p.size + 5, 32),
+      new THREE.MeshBasicMaterial({ color: 0xd8c89a, side: THREE.DoubleSide, transparent: true, opacity: 0.7 })
+    );
+    ring.rotation.x = Math.PI / 2.2;
+    planet.add(ring);
+  }
+
+  // Label
+  const label = makeLabel(p.name);
+  label.position.set(p.dist, p.size + 6, 0);
+  orbitGroup.add(label);
+
+  planets.push({ group: orbitGroup, speed: p.speed, angle: Math.random() * Math.PI * 2 });
+});
+
+// 7. ANIMATION LOOP
+function animate() {
+  requestAnimationFrame(animate);
+
+  // Sun rotates
+  sun.rotation.y += 0.003;
+
+  // Planets orbit
+  planets.forEach(p => {
+    p.angle += p.speed;
+    p.group.rotation.y = p.angle;
+  });
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+
+// 8. RESIZE
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
